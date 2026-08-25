@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Control Hípico - Polla Hípica con OCR</title>
+    <style>
+        :root {
+            --primary: #1b4332;
+            --primary-light: #2d6a4f;
+            --accent: #d4af37;
+            --bg: #f8f9fa;
+            --card-bg: #ffffff;
+            --text: #212529;
+            --border: #dee2e6;
+            --danger: #b3261e;
+            --danger-bg: #fdecea;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+        body { background-color: var(--bg); color: var(--text); padding: 12px; padding-bottom: 40px; }
+
+        .header {
+            background: linear-gradient(135deg, var(--primary), var(--primary-light));
+            color: white; padding: 16px; border-radius: 12px; text-align: center; margin-bottom: 16px;
+        }
+        .header p { opacity: 0.9; font-size: 0.9rem; margin-top: 4px; }
+
+        .card {
+            background: var(--card-bg); border-radius: 12px; padding: 16px; margin-bottom: 16px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05); border: 1px solid var(--border);
+        }
+
+        .card-title {
+            font-size: 1.1rem; font-weight: bold; color: var(--primary); margin-bottom: 12px;
+            display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+        }
+
+        .upload-area {
+            border: 2px dashed var(--primary-light); border-radius: 8px; padding: 20px;
+            text-align: center; background-color: #f0f7f4; cursor: pointer; transition: background-color .15s ease;
+        }
+        .upload-area:hover { background-color: #e5f2ec; }
+        .upload-area p { color: var(--primary); font-weight: 500; }
+        .upload-area span { display: block; font-size: 0.8rem; color: #52796f; margin-top: 4px; font-weight: normal; }
+
+        .preview-row { display: flex; gap: 12px; align-items: flex-start; margin-top: 12px; flex-wrap: wrap; }
+        .preview-img { max-width: 160px; max-height: 160px; border-radius: 8px; border: 1px solid var(--border); object-fit: cover; }
+        .preview-actions { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 180px; }
+
+        .btn {
+            background-color: var(--primary); color: white; border: none; padding: 8px 12px;
+            border-radius: 6px; font-weight: bold; font-size: 0.85rem; cursor: pointer;
+        }
+        .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .btn-secondary { background-color: white; color: var(--primary); border: 1px solid var(--primary); }
+        .btn-outline { background-color: white; color: var(--danger); border: 1px solid var(--danger); }
+
+        .status-msg { font-size: 0.85rem; padding: 8px 10px; border-radius: 6px; margin-top: 10px; display: none; }
+        .status-loading { display: block; background: #eef6f2; color: var(--primary); }
+        .status-error { display: block; background: var(--danger-bg); color: var(--danger); }
+        .status-success { display: block; background: #e8f5e9; color: #1b4332; }
+
+        .spinner {
+            display: inline-block; width: 12px; height: 12px; border: 2px solid #cfe3d8;
+            border-top-color: var(--primary); border-radius: 50%; animation: spin 0.7s linear infinite; margin-right: 6px;
+            vertical-align: middle;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .results-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+        .valida-box { background: #f1f3f5; padding: 10px; border-radius: 8px; border: 1px solid #e9ecef; }
+        .valida-header { font-weight: bold; text-align: center; margin-bottom: 6px; color: var(--primary); }
+        .input-row { display: flex; align-items: center; margin-bottom: 4px; font-size: 0.85rem; }
+        .input-row label { width: 40px; font-weight: bold; }
+        .input-row input { width: 100%; padding: 4px; border: 1px solid var(--border); border-radius: 4px; text-align: center; }
+
+        .table-wrapper { overflow-x: auto; border-radius: 8px; border: 1px solid var(--border); }
+        table { width: 100%; border-collapse: collapse; font-size: 0.85rem; background: white; min-width: 580px; }
+        th, td { padding: 8px 6px; text-align: center; border: 1px solid var(--border); }
+        th { background-color: var(--primary); color: white; }
+        .col-player { text-align: left; font-weight: bold; position: sticky; left: 0; background: white; z-index: 2; width: 110px; }
+        .col-pto { background-color: #f8f9fa; font-weight: bold; color: var(--primary-light); }
+        .col-total { background-color: #e8f5e9; font-weight: bold; font-size: 1rem; color: #1b4332; }
+
+        .hit-a { background-color: rgba(42, 157, 143, 0.3); font-weight: bold; }
+        .hit-b { background-color: rgba(233, 196, 106, 0.4); font-weight: bold; }
+        .hit-c { background-color: rgba(244, 162, 97, 0.4); font-weight: bold; }
+        .leader-badge { background: var(--accent); color: black; padding: 2px 4px; border-radius: 6px; font-size: 0.7rem; }
+
+        .empty-hint { font-size: 0.75rem; color: #6c757d; margin-top: 6px; }
+        .row-actions { display: flex; justify-content: flex-end; margin-top: 10px; gap: 8px; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h2>🏇 Control de Polla Hípica</h2>
+        <p>Cómputo Acumulativo en Tiempo Real con OCR IA</p>
+    </div>
+
+    <div class="card">
+        <div class="card-title">
+            <span>📷 1. Cargar Hoja de Registro</span>
+            <button class="btn btn-secondary" onclick="resetData()">Cargar Datos Demo</button>
+        </div>
+        <div class="upload-area" id="uploadArea" onclick="document.getElementById('fileInput').click()">
+            <p>📄 Toca aquí para seleccionar una foto de la hoja</p>
+            <span>La IA activará la función OCR para leer nombres y caballos en las 6 válidas</span>
+            <input type="file" id="fileInput" accept="image/*" style="display: none;" onchange="handleFileSelected(event)">
+        </div>
+
+        <div class="preview-row" id="previewRow" style="display:none;">
+            <img id="previewImg" class="preview-img" alt="Vista previa de la hoja" />
+            <div class="preview-actions">
+                <button class="btn" id="analyzeBtn" onclick="analyzeImage()">✨ Analizar con OCR e IA</button>
+                <button class="btn btn-secondary" onclick="clearImage()">Quitar imagen</button>
+            </div>
+        </div>
+
+        <div class="status-msg" id="statusMsg"></div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">
+            <span>🏆 2. Resultados Oficiales (A=5p, B=3p, C=1p)</span>
+        </div>
+        <div class="results-grid" id="resultsGrid"></div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">
+            <span>📊 3. Matriz de Puntuación Acumulada</span>
+            <button class="btn" onclick="addNewPlayer()">+ Jugador</button>
+        </div>
+        <div class="table-wrapper">
+            <table>
+                <thead><tr id="tableHeader"></tr></thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+        <div class="empty-hint">Toca cualquier celda para editar el nombre o la selección manualmente.</div>
+        <div class="row-actions">
+            <button class="btn btn-outline" id="clearPlayersBtn" onclick="clearAllPlayers()">Vaciar jugadores</button>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // CONFIGURACIÓN DE API KEY (COLOCA API KEY AQUÍ)
+        // =========================================================================
+        const API_KEY = "AIzaSyCDjKqrxH0vyEG4QmgUVLIoNBdVbOhL7dU";
+
+        let players = [
+            { name: "José", picks: [4, 11, 0, 0, 0, 0] },
+            { name: "Carlos", picks: [7, 1, 0, 0, 0, 0] },
+            { name: "Luis", picks: [3, 2, 0, 0, 0, 0] },
+            { name: "María", picks: [8, 7, 0, 0, 0, 0] },
+            { name: "Roy", picks: [5, 11, 0, 0, 0, 0] },
+            { name: "Julio", picks: [6, 12, 0, 0, 0, 0] },
+            { name: "Jugador 7", picks: [10, 4, 0, 0, 0, 0] }
+        ];
+
+        let officialResults = [
+            { a: 5, b: 7, c: 8 },  // 1V
+            { a: 4, b: 2, c: 11 }, // 2V
+            { a: 0, b: 0, c: 0 },
+            { a: 0, b: 0, c: 0 },
+            { a: 0, b: 0, c: 0 },
+            { a: 0, b: 0, c: 0 }
+        ];
+
+        let selectedImageBase64 = null;
+        let selectedImageMediaType = null;
+
+        window.onload = function() {
+            renderResultsGrid();
+            renderMatrixTable();
+        };
+
+        // ---------- Carga y análisis de imagen con OCR ----------
+
+        function handleFileSelected(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const dataUrl = e.target.result;
+                selectedImageMediaType = file.type || 'image/jpeg';
+                selectedImageBase64 = dataUrl.split(',')[1];
+
+                document.getElementById('previewImg').src = dataUrl;
+                document.getElementById('previewRow').style.display = 'flex';
+                setStatus('', '');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearImage() {
+            selectedImageBase64 = null;
+            selectedImageMediaType = null;
+            document.getElementById('fileInput').value = '';
+            document.getElementById('previewRow').style.display = 'none';
+            setStatus('', '');
+        }
+
+        function setStatus(type, message) {
+            const el = document.getElementById('statusMsg');
+            el.className = 'status-msg' + (type ? (' status-' + type) : '');
+            el.innerHTML = message;
+        }
+
+        async function analyzeImage() {
+            if (!selectedImageBase64) return;
+
+            const analyzeBtn = document.getElementById('analyzeBtn');
+            analyzeBtn.disabled = true;
+            setStatus('loading', '<span class="spinner"></span>Activando OCR y analizando hoja de registro, espera un momento...');
+
+            const ocrInstruction = `Eres un experto en lectura OCR de alta precisión para hojas de registro de "Polla Hípica" (carreras de caballos 5y6 / 6 válidas).
+Activa tu función de OCR y escaneo de tablas para leer limpiamente los nombres de los jugadores y sus selecciones de caballos en cada una de las 6 válidas (columnas 1V a 6V).
+Devuelve ÚNICAMENTE un objeto JSON válido con este formato exacto:
+{
+  "players": [
+    { "name": "Nombre del participante", "picks": [v1, v2, v3, v4, v5, v6] }
+  ]
+}
+Donde "picks" es una lista de 6 números enteros. Si una celda está en blanco o tachada, coloca 0.`;
+
+            try {
+                // Primero intentamos la ruta del servidor local si está disponible
+                let response = await fetch('/api/analyze-sheet', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        imageBase64: selectedImageBase64,
+                        mediaType: selectedImageMediaType,
+                        customApiKey: API_KEY !== 'COLOCA API KEY AQUI' ? API_KEY : undefined
+                    })
+                }).catch(() => null);
+
+                // Si no hay backend local o se ejecuta directamente como archivo HTML con Google Gemini API
+                if (!response || !response.ok) {
+                    const activeApiKey = API_KEY !== "COLOCA API KEY AQUI" ? API_KEY : prompt("Ingresa tu Gemini API Key para ejecutar OCR:");
+                    if (!activeApiKey) throw new Error("Se requiere la API Key para procesar el OCR.");
+
+                    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${activeApiKey}`;
+                    response = await fetch(geminiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{
+                                parts: [
+                                    { inline_data: { mime_type: selectedImageMediaType, data: selectedImageBase64 } },
+                                    { text: "Activa la función OCR y extrae la lista de jugadores con sus selecciones en las 6 válidas (1V a 6V) en formato JSON { players: [{ name: string, picks: [number, number, number, number, number, number] }] }." }
+                                ]
+                            }],
+                            system_instruction: { parts: [{ text: ocrInstruction }] },
+                            generationConfig: { response_mime_type: "application/json" }
+                        })
+                    });
+                }
+
+                const resultData = await response.json();
+                if (!response.ok) {
+                    throw new Error(resultData.error?.message || resultData.error || 'Error en la petición de OCR.');
+                }
+
+                let parsed;
+                if (resultData.players) {
+                    parsed = resultData;
+                } else if (resultData.candidates && resultData.candidates[0]?.content?.parts?.[0]?.text) {
+                    const text = resultData.candidates[0].content.parts[0].text;
+                    parsed = JSON.parse(text.replace(/```json|```/g, '').trim());
+                } else {
+                    throw new Error('Respuesta de OCR no válida.');
+                }
+
+                if (!parsed.players || !Array.isArray(parsed.players) || parsed.players.length === 0) {
+                    throw new Error('No se detectaron jugadores legibles en la hoja.');
+                }
+
+                players = parsed.players.map(p => {
+                    let picks = Array.isArray(p.picks) ? p.picks.slice(0, 6) : [];
+                    while (picks.length < 6) picks.push(0);
+                    picks = picks.map(n => parseInt(n) || 0);
+                    return { name: (p.name && String(p.name).trim()) || 'Jugador', picks };
+                });
+
+                renderMatrixTable();
+                setStatus('success', '✅ OCR completado: Se cargaron ' + players.length + ' jugadores con sus selecciones limpias.');
+            } catch (err) {
+                console.error(err);
+                setStatus('error', '⚠️ Error en OCR (' + err.message + '). Puedes cargar los jugadores manualmente o verificar la API key.');
+            } finally {
+                analyzeBtn.disabled = false;
+            }
+        }
+
+        // ---------- Resultados oficiales ----------
+
+        function renderResultsGrid() {
+            const grid = document.getElementById('resultsGrid');
+            grid.innerHTML = '';
+            for (let v = 0; v < 6; v++) {
+                const res = officialResults[v];
+                grid.innerHTML += `
+                    <div class="valida-box">
+                        <div class="valida-header">${v + 1}ª Válida</div>
+                        <div class="input-row"><label>A(5):</label><input type="number" value="${res.a || ''}" onchange="updateResult(${v}, 'a', this.value)"></div>
+                        <div class="input-row"><label>B(3):</label><input type="number" value="${res.b || ''}" onchange="updateResult(${v}, 'b', this.value)"></div>
+                        <div class="input-row"><label>C(1):</label><input type="number" value="${res.c || ''}" onchange="updateResult(${v}, 'c', this.value)"></div>
+                    </div>`;
+            }
+        }
+
+        function updateResult(vIdx, pos, val) {
+            officialResults[vIdx][pos] = parseInt(val) || 0;
+            renderMatrixTable();
+        }
+
+        // ---------- Matriz de puntuación ----------
+
+        function renderMatrixTable() {
+            const thead = document.getElementById('tableHeader');
+            const tbody = document.getElementById('tableBody');
+
+            let headerHTML = `<th class="col-player">Jugador</th>`;
+            for (let v = 1; v <= 6; v++) headerHTML += `<th>${v}V</th><th class="col-pto">Pto</th>`;
+            headerHTML += `<th class="col-total">TOT</th>`;
+            thead.innerHTML = headerHTML;
+
+            let playerScores = players.map(p => {
+                let cumulativeTotal = 0;
+                let scores = p.picks.map((pick, v) => {
+                    let res = officialResults[v];
+                    let ptoCarrera = 0;
+
+                    if (pick > 0) {
+                        if (res.a > 0 && pick === res.a) ptoCarrera = 5;
+                        else if (res.b > 0 && pick === res.b) ptoCarrera = 3;
+                        else if (res.c > 0 && pick === res.c) ptoCarrera = 1;
+                    }
+
+                    cumulativeTotal += ptoCarrera;
+                    return { ptoCarrera, cumulativePto: cumulativeTotal, pick };
+                });
+                return { ...p, total: cumulativeTotal, scores };
+            });
+
+            let maxScore = Math.max(0, ...playerScores.map(p => p.total));
+
+            tbody.innerHTML = '';
+
+            if (playerScores.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="14" style="padding:16px; color:#6c757d;">No hay jugadores cargados. Sube una hoja de registro o toca "+ Jugador".</td></tr>`;
+                return;
+            }
+
+            playerScores.forEach((p, pIdx) => {
+                let isLeader = p.total > 0 && p.total === maxScore;
+                let row = `<tr><td class="col-player" contenteditable="true" onblur="updateName(${pIdx}, this.innerText)">${p.name} ${isLeader ? '<span class="leader-badge">👑</span>' : ''}</td>`;
+
+                for (let v = 0; v < 6; v++) {
+                    let score = p.scores[v];
+                    let res = officialResults[v];
+                    let cls = '';
+                    if (score.pick > 0) {
+                        if (res.a > 0 && score.pick === res.a) cls = 'hit-a';
+                        else if (res.b > 0 && score.pick === res.b) cls = 'hit-b';
+                        else if (res.c > 0 && score.pick === res.c) cls = 'hit-c';
+                    }
+                    row += `<td class="${cls}" contenteditable="true" onblur="updatePick(${pIdx}, ${v}, this.innerText)">${score.pick || '-'}</td><td class="col-pto">${score.cumulativePto}</td>`;
+                }
+                row += `<td class="col-total">${p.total}</td></tr>`;
+                tbody.innerHTML += row;
+            });
+        }
+
+        function updateName(pIdx, val) {
+            const clean = val.replace('👑', '').trim();
+            players[pIdx].name = clean || players[pIdx].name;
+            renderMatrixTable();
+        }
+
+        function updatePick(pIdx, vIdx, val) {
+            players[pIdx].picks[vIdx] = parseInt(val) || 0;
+            renderMatrixTable();
+        }
+
+        function addNewPlayer() {
+            players.push({ name: `Jugador ${players.length + 1}`, picks: [0,0,0,0,0,0] });
+            renderMatrixTable();
+        }
+
+        let clearPending = false;
+
+        function clearAllPlayers() {
+            const btn = document.getElementById('clearPlayersBtn');
+            if (!clearPending) {
+                clearPending = true;
+                btn.textContent = '¿Seguro? Toca de nuevo para vaciar';
+                setTimeout(() => {
+                    if (clearPending) {
+                        clearPending = false;
+                        btn.textContent = 'Vaciar jugadores';
+                    }
+                }, 4000);
+                return;
+            }
+            clearPending = false;
+            btn.textContent = 'Vaciar jugadores';
+            players = [];
+            renderMatrixTable();
+            setStatus('success', '🗑️ Matriz vaciada. Carga una hoja o toca "+ Jugador" para llenarla de nuevo.');
+        }
+
+        function resetData() {
+            location.reload();
+        }
+    </script>
+</body>
+</html>
